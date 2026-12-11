@@ -87,7 +87,7 @@
 
     @keyframes gwLineDraw {
       from {
-        stroke-dashoffset: 2400
+        stroke-dashoffset: 1000
       }
 
       to {
@@ -108,13 +108,15 @@
     }
 
     .gw-bar {
-      animation: gwBarUp .55s cubic-bezier(.22, 1, .36, 1) both
+      transform-box: fill-box;
+      transform-origin: 50% 100%;
+      animation: gwBarUp .6s cubic-bezier(.22, 1, .36, 1) both
     }
 
     .gw-line {
-      stroke-dasharray: 2400;
-      stroke-dashoffset: 2400;
-      animation: gwLineDraw .85s cubic-bezier(.22, 1, .36, 1) .12s forwards
+      stroke-dasharray: 1000;
+      stroke-dashoffset: 1000;
+      animation: gwLineDraw .85s cubic-bezier(.22, 1, .36, 1) .1s forwards
     }
 
     .gw-fade {
@@ -2460,7 +2462,7 @@
         let acc = 0;
         stacks.forEach(st => {
           const v = Number(st.v[h]) || 0;
-          if (v > 0) s += `<rect class="gw-bar" style="transform-origin:0 ${m.t + ih}px;animation-delay:${h * 14}ms" x="${X(h) + bw * 0.16}" y="${YL(acc + v)}" width="${bw * 0.68}" height="${Math.max(0, YL(acc) - YL(acc + v))}" fill="${st.color}"><title>${st.name} ${h}:00 = ${num(v)}</title></rect>`;
+          if (v > 0) s += `<rect class="gw-bar" style="animation-delay:${h * 18}ms" x="${X(h) + bw * 0.16}" y="${YL(acc + v)}" width="${bw * 0.68}" height="${Math.max(0, YL(acc) - YL(acc + v))}" fill="${st.color}"><title>${st.name} ${h}:00 = ${num(v)}</title></rect>`;
           acc += v;
         });
         s += `<text x="${X(h) + bw / 2}" y="${H - 8}" text-anchor="middle">${h}</text>`;
@@ -2468,7 +2470,7 @@
       lines.forEach(l => {
         const Y = l.right ? YR : YL;
         const pts = l.v.map((v, h) => `${(X(h) + bw / 2).toFixed(1)},${Y(Number(v)).toFixed(1)}`).join(' ');
-        s += `<polyline ${l.dash ? 'class="gw-fade" stroke-dasharray="5 4"' : 'class="gw-line"'} points="${pts}" fill="none" stroke="${l.color}" stroke-width="2"/>`;
+        s += `<polyline ${l.dash ? 'class="gw-fade" stroke-dasharray="5 4"' : 'class="gw-line" pathLength="1000"'} points="${pts}" fill="none" stroke="${l.color}" stroke-width="2"/>`;
       });
       return s + '</svg>';
     }
