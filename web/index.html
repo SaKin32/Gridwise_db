@@ -469,13 +469,14 @@ const TABS = {
            h: 'Press <b>Build a template</b>, edit the JSON, then <b>Import</b>. Triggers validate every hour; any broken rule rolls the whole insert back.'}
 };
 let curTab = 'dash';
-function go(tab) {
+function go(tab, skipHash) {
+  if (!TABS[tab]) tab = 'dash';
   curTab = tab;
   document.querySelectorAll('nav .nb').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   ['dash', 'list', 'import'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
   $('#pagetitle').textContent = TABS[tab].t; $('#pagesub').textContent = TABS[tab].s; $('#hinttxt').innerHTML = TABS[tab].h;
   if (tab === 'list' && !scenarios.length) loadList();
-  window.scrollTo({top: 0, behavior: 'smooth'});
+  if (!skipHash) try { history.replaceState(null, '', '#' + tab); } catch (e) {}
 }
 document.querySelectorAll('nav .nb').forEach(b => b.onclick = () => go(b.dataset.tab));
 
@@ -775,7 +776,7 @@ async function openScenario(id, planId) {
   const del = $('#btn-del');
   if (del) del.onclick = async () => { if (confirm('Delete this case?')) { await api('delete_scenario', {}, {scenario_id: id}); scenarios = []; $('#detail').innerHTML = ''; loadList(); } };
   if (pid) showPlan(pid);
-  $('#detail').scrollIntoView({behavior: 'smooth', block: 'start'});
+  try { history.replaceState(null, '', '#list/' + encodeURIComponent(id) + (pid ? '/' + pid : '')); } catch (e) {}
 }
 
 async function showPlan(pid) {
@@ -896,8 +897,13 @@ $('#btn-rl-save').onclick = async () => {
   openScenario(sid);
 };
 
-go('dash');
+const hashParts = (location.hash || '').replace(/^#/, '').split('/');
+const initTab = TABS[hashParts[0]] ? hashParts[0] : 'dash';
+go(initTab, true);
 loadDash();
+if (initTab === 'list' && hashParts[1]) {
+  openScenario(decodeURIComponent(hashParts[1]), hashParts[2] || undefined);
+}
 </script>
 </body>
 </html>
