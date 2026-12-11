@@ -761,7 +761,12 @@ async function openScenario(id, planId) {
       return;
     }
     const bt = e.target.closest('[data-pid]');
-    if (bt) openScenario(id, bt.dataset.pid);
+    if (bt) {
+      const npid = bt.dataset.pid;
+      document.querySelectorAll('#plan-btns [data-pid]').forEach(x => x.classList.toggle('sel', x.dataset.pid == npid));
+      showPlan(npid);
+      try { history.replaceState(null, '', '#list/' + encodeURIComponent(id) + '/' + npid); } catch (e) {}
+    }
   };
   $('#btn-smart').onclick = async () => {
     const r = await api('generate_smart_plan', {}, {scenario_id: id, plan_name: 'smart_optimal_' + Date.now().toString(36).slice(-4)});
