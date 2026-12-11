@@ -671,7 +671,7 @@ async function openScenario(id, planId) {
     <h2>Plans</h2>
     <div class="row" id="plan-btns">
       ${d.plans.map(p => `<button class="btn ${p.plan_id == pid ? 'sel' : ''}" data-pid="${p.plan_id}">${esc(p.plan_name)}
-        <span class="badge ${p.status === 'VALID' ? 'ok' : 'bad'}">${p.status}</span></button>`).join('') || '<span class="src">No plans</span>'}
+        <span class="badge ${p.status === 'VALID' ? 'ok' : 'bad'}">${p.status}</span>${p.plan_name.startsWith('baseline_no_battery_') ? ` <span data-del-pid="${p.plan_id}" title="Delete this generated baseline plan" style="margin-left:4px;opacity:.7;font-weight:700">&times;</span>` : ''}</button>`).join('') || '<span class="src">No plans</span>'}
       <button class="btn primary" id="btn-base" title="Create a no-battery baseline plan for this case">+ Create baseline plan</button>
       ${d.scenario.source === 'user' ? '<button class="btn" id="btn-del" title="Permanently delete this user case">Delete this case</button>' : ''}
     </div>
@@ -691,7 +691,18 @@ async function openScenario(id, planId) {
   const mxR = Math.max(...col('tariff_bdt_per_kwh').map(Number), 10) * 1.1;
   $('#chart-in').innerHTML = hourChart({bands, stacks: [], leftMax: mxL, rightMax: mxR, leftLabel: 'kWh', rightLabel: 'BDT/kWh',
     lines: [{v: col('demand_kwh'), color: 'var(--demand)'}, {v: col('effective_solar_kwh'), color: 'var(--solar)'}, {v: col('tariff_bdt_per_kwh'), color: 'var(--tariff)', right: true, dash: true}]});
-  $('#plan-btns').onclick = e => { const bt = e.target.closest('[data-pid]'); if (bt) openScenario(id, bt.dataset.pid); };
+  $('#plan-btns').onclick = async e => {
+    const dp = e.target.closest('[data-del-pid]');
+    if (dp) {
+      e.stopPropagation();
+      const r = await api('delete_plan', {}, {plan_id: dp.dataset.delPid});
+      if (r.ok) return openScenario(id);
+      $('#plan-msg').innerHTML = `<div class="msg bad">${esc(r.data.error || 'Could not delete plan')}</div>`;
+      return;
+    }
+    const bt = e.target.closest('[data-pid]');
+    if (bt) openScenario(id, bt.dataset.pid);
+  };
   $('#btn-base').onclick = async () => {
     const r = await api('baseline', {}, {scenario_id: id, plan_name: 'baseline_no_battery_' + Date.now().toString(36).slice(-4)});
     if (r.ok) return openScenario(id);

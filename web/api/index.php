@@ -138,6 +138,15 @@ try {
             if ($st->rowCount() === 0) json_out(['error' => "Only scenarios imported by a user can be deleted"], 403);
             json_out(['ok' => true]);
 
+        case 'delete_plan':
+            if ($method !== 'POST') json_out(['error' => 'POST required'], 405);
+            $b = body_json();
+            $pid = (int)($b['plan_id'] ?? 0);
+            $st = $pdo->prepare("DELETE FROM plan WHERE plan_id = ? AND plan_name LIKE 'baseline\\_no\\_battery\\_%'");
+            $st->execute([$pid]);
+            if ($st->rowCount() === 0) json_out(['error' => 'Only newly generated baseline plans can be deleted'], 403);
+            json_out(['ok' => true]);
+
         case 'import_case':
             if ($method !== 'POST') json_out(['error' => 'POST required'], 405);
             import_case($pdo, body_json());
