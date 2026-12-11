@@ -146,27 +146,7 @@ SELECT n.scenario_id, n.note_index, n.note_text, d.directive_id, d.type_code, d.
 FROM operator_note n
 LEFT JOIN directive d ON d.note_id = n.note_id;
 
--- 8. structural directive problems (rules CHECK cannot catch because they span several tables)
-CREATE OR REPLACE VIEW v_directive_issues AS
-SELECT s.scenario_id, s.directive_id, 'ACTIVE_DIRECTIVE_WITHOUT_HOURS' AS issue
-FROM v_directive_summary s
-WHERE s.applies = 1 AND s.hours_list IS NULL
-UNION ALL
-SELECT s.scenario_id, s.directive_id, 'NO_OP_HAS_HOURS'
-FROM v_directive_summary s
-WHERE s.type_code = 'no_op' AND s.hours_list IS NOT NULL
-UNION ALL
-SELECT s.scenario_id, s.directive_id, 'NOTE_WITHOUT_DIRECTIVE'
-FROM v_directive_summary s
-WHERE s.directive_id IS NULL
-UNION ALL
-SELECT n.scenario_id, d.directive_id, 'RESERVE_ABOVE_CAPACITY'
-FROM directive d
-JOIN operator_note n  ON n.note_id = d.note_id
-JOIN battery_config b ON b.scenario_id = n.scenario_id
-WHERE d.minimum_energy_kwh > b.capacity_kwh;
-
--- 9. scenario overview
+-- 8. scenario overview
 CREATE OR REPLACE VIEW v_scenario_overview AS
 SELECT s.scenario_id, s.label, s.source,
        (SELECT COUNT(*) FROM hourly_input h WHERE h.scenario_id = s.scenario_id)        AS hours_count,
