@@ -700,7 +700,7 @@ function hourChart({bands, stacks, lines, leftMax, rightMax, rightLabel, leftLab
 const legend = items => `<div class="legend">${items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
 
 /* ---------- scenario details ---------- */
-async function openScenario(id, planId) {
+async function openScenario(id, planId, skipScroll) {
   const {data: d, ok} = await api('scenario', {id});
   if (!ok) return;
   current = d;
@@ -782,6 +782,7 @@ async function openScenario(id, planId) {
   if (del) del.onclick = async () => { if (confirm('Delete this case?')) { await api('delete_scenario', {}, {scenario_id: id}); scenarios = []; $('#detail').innerHTML = ''; loadList(); } };
   if (pid) showPlan(pid);
   try { history.replaceState(null, '', '#list/' + encodeURIComponent(id) + (pid ? '/' + pid : '')); } catch (e) {}
+  if (!skipScroll) $('#detail').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
 async function showPlan(pid) {
@@ -907,7 +908,7 @@ const initTab = TABS[hashParts[0]] ? hashParts[0] : 'dash';
 go(initTab, true);
 loadDash();
 if (initTab === 'list' && hashParts[1]) {
-  openScenario(decodeURIComponent(hashParts[1]), hashParts[2] || undefined);
+  openScenario(decodeURIComponent(hashParts[1]), hashParts[2] || undefined, true);
 }
 </script>
 </body>
