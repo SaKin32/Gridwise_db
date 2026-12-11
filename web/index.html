@@ -706,7 +706,9 @@ function hourChart({bands, stacks, lines, leftMax, rightMax, rightLabel, leftLab
 const legend = items => `<div class="legend">${items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
 
 /* ---------- scenario details ---------- */
+let lastPlanData = null, planAnimId = 0;
 async function openScenario(id, planId, skipScroll) {
+  lastPlanData = null;
   const {data: d, ok} = await api('scenario', {id});
   if (!ok) return;
   current = d;
@@ -795,23 +797,33 @@ async function showPlan(pid) {
   const {data: p} = await api('plan', {id: pid});
   const R = p.rows, t = p.totals;
   const v = await api('validate', {plan_id: pid});
-  const col = k => R.map(r => r[k]);
+  const col = k => R.map(r => Number(r[k]) || 0);
   const dis = R.map(r => r.battery_action === 'discharge' ? Number(r.battery_kwh) : 0);
-  const mxL = Math.max(...R.map(r => Number(r.grid_kwh) + Number(r.solar_used_kwh) + dis[R.indexOf(r)]), 10) * 1.1;
+  const mxL = Math.max(...R.map((r, i) => Number(r.grid_kwh) + Number(r.solar_used_kwh) + dis[i]), 10) * 1.1;
   const cap = Number(R[0].capacity_kwh);
-  const chart = hourChart({bands: [], leftMax: mxL, rightMax: cap, leftLabel: 'kWh supply', rightLabel: 'battery kWh',
-    stacks: [{name: 'solar', color: 'var(--solar)', v: col('solar_used_kwh')}, {name: 'battery', color: 'var(--batt)', v: dis}, {name: 'grid', color: 'var(--grid)', v: col('grid_kwh')}],
-    lines: [{v: col('energy_after_kwh'), color: 'var(--batt)', right: true}, {v: col('min_energy_kwh'), color: 'var(--bad)', right: true, dash: true}]});
-  $('#plan-view').innerHTML = `
+  const newData = {
+    mxL, cap,
+    stacks: [
+      {name: 'solar', color: 'var(--solar)', v: col('solar_used_kwh')},
+      {name: 'battery', color: 'var(--batt)', v: dis},
+      {name: 'grid', color: 'var(--grid)', v: col('grid_kwh')}
+    ],
+    lines: [
+      {v: col('energy_after_kwh'), color: 'var(--batt)', dash: false},
+      {v: col('min_energy_kwh'), color: 'var(--bad)', dash: true}
+    ]
+  };
+
+  const metaHtml = `
     <div class="chips">
       <span class="chip">total grid ${num(t.total_grid_kwh)} kWh</span><span class="chip"><b>total cost ${num(t.total_cost_bdt)} BDT</b></span>
       <span class="chip">peak grid ${num(t.peak_grid_kwh)} kWh</span>
       <span class="badge ${v.data.valid ? 'ok' : 'bad'}">${v.data.valid ? 'all rules satisfied (sp_validate_plan)' : v.data.result.length + ' rule violation(s)'}</span>
     </div>
     ${v.data.valid ? '' : `<div class="msg bad">${v.data.result.map(x => esc(`hour ${x.hour_no ?? '-'}: ${x.rule_code} (${x.detail})`)).join('\n')}</div>`}
-    <div>${esc(p.summary || '')}</div>
-    ${chart}
-    ${legend([['var(--solar)', 'used solar'], ['var(--batt)', 'battery discharge / energy level (line)'], ['var(--grid)', 'grid'], ['var(--bad)', 'active minimum (dashed)']])}
+    <div>${esc(p.summary || '')}</div>`;
+
+  const tblHtml = `
     <h3>Hourly table (<code>v_plan_rows</code>)</h3>
     <div class="scroll"><table><thead><tr><th>Hour</th><th class="n">Tariff</th><th class="n">Demand</th><th class="n">Solar used / effective</th><th class="n">Grid</th><th>Battery</th><th class="n">Energy</th><th class="n">Cost</th><th>Rules</th></tr></thead><tbody>
     ${R.map(r => {
@@ -822,6 +834,95 @@ async function showPlan(pid) {
         <td>${r.battery_action}${r.battery_action === 'idle' ? '' : ' ' + num(r.battery_kwh)}</td><td class="n">${num(r.energy_after_kwh)}</td>
         <td class="n">${num(r.hour_cost_bdt, 0)}</td><td class="src">${esc(rules)}</td></tr>`;
     }).join('')}</tbody></table></div>`;
+
+  if (!$('#plan-svg') || !lastPlanData) {
+    const W = 760, H = 250, m = {l: 44, r: 44, t: 10, b: 24}, iw = W - m.l - m.r, ih = H - m.t - m.b, bw = iw / 24;
+    const X = h => m.l + h * bw;
+    let svg = `<svg id="plan-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img">`;
+    for (let i = 0; i <= 4; i++) {
+      const y = m.t + ih * i / 4;
+      svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="var(--line)"/>`;
+      svg += `<text class="yl-lbl" data-i="${i}" x="${m.l - 5}" y="${y + 3}" text-anchor="end">${num(mxL * (4 - i) / 4, 0)}</text>`;
+      svg += `<text class="yr-lbl" data-i="${i}" x="${W - m.r + 5}" y="${y + 3}">${num(cap * (4 - i) / 4, 0)}</text>`;
+    }
+    svg += `<text x="${m.l}" y="8">kWh supply</text><text x="${W - m.r}" y="8" text-anchor="end">battery kWh</text>`;
+    for (let h = 0; h < 24; h++) {
+      newData.stacks.forEach((st, sIdx) => {
+        svg += `<rect data-h="${h}" data-s="${sIdx}" x="${X(h) + bw * 0.16}" y="${m.t + ih}" width="${bw * 0.68}" height="0" fill="${st.color}"><title></title></rect>`;
+      });
+      svg += `<text x="${X(h) + bw / 2}" y="${H - 8}" text-anchor="middle">${h}</text>`;
+    }
+    newData.lines.forEach((l, lIdx) => {
+      svg += `<polyline data-l="${lIdx}" points="" fill="none" stroke="${l.color}" stroke-width="2" ${l.dash ? 'stroke-dasharray="5 4"' : ''}/>`;
+    });
+    svg += '</svg>';
+    $('#plan-view').innerHTML = `<div id="plan-meta">${metaHtml}</div>${svg}${legend([['var(--solar)', 'used solar'], ['var(--batt)', 'battery discharge / energy level (line)'], ['var(--grid)', 'grid'], ['var(--bad)', 'active minimum (dashed)']])}<div id="plan-tbl">${tblHtml}</div>`;
+    lastPlanData = {
+      mxL, cap,
+      stacks: newData.stacks.map(st => ({...st, v: Array(24).fill(0)})),
+      lines: newData.lines.map(l => ({...l, v: Array(24).fill(Number(R[0].initial_energy_kwh) || 0)}))
+    };
+  } else {
+    $('#plan-meta').innerHTML = metaHtml;
+    $('#plan-tbl').innerHTML = tblHtml;
+  }
+
+  morphPlanSvg(lastPlanData, newData);
+  lastPlanData = newData;
+}
+
+function morphPlanSvg(fromD, toD) {
+  cancelAnimationFrame(planAnimId);
+  const svg = $('#plan-svg');
+  if (!svg) return;
+  const W = 760, H = 250, m = {l: 44, r: 44, t: 10, b: 24}, iw = W - m.l - m.r, ih = H - m.t - m.b, bw = iw / 24;
+  const X = h => m.l + h * bw;
+  const rects = [...svg.querySelectorAll('rect[data-h]')];
+  const rectMap = Array.from({length: 24}, () => []);
+  rects.forEach(r => { rectMap[Number(r.dataset.h)][Number(r.dataset.s)] = r; });
+  const polylines = [...svg.querySelectorAll('polyline[data-l]')];
+  const yLabels = [...svg.querySelectorAll('.yl-lbl')];
+
+  const start = performance.now(), dur = 600;
+  function frame(now) {
+    const raw = Math.min(1, (now - start) / dur);
+    const e = 1 - Math.pow(1 - raw, 3);
+    const curMxL = fromD.mxL + (toD.mxL - fromD.mxL) * e;
+    const YL = v => m.t + ih - ih * v / curMxL;
+    const YR = v => m.t + ih - ih * v / toD.cap;
+
+    yLabels.forEach(lbl => {
+      const i = Number(lbl.dataset.i);
+      lbl.textContent = num(curMxL * (4 - i) / 4, 0);
+    });
+
+    for (let h = 0; h < 24; h++) {
+      let acc = 0;
+      for (let s = 0; s < toD.stacks.length; s++) {
+        const v0 = fromD.stacks[s].v[h], v1 = toD.stacks[s].v[h];
+        const v = v0 + (v1 - v0) * e;
+        const rect = rectMap[h][s];
+        const yTop = YL(acc + v), yBot = YL(acc);
+        rect.setAttribute('y', yTop.toFixed(2));
+        rect.setAttribute('height', Math.max(0, yBot - yTop).toFixed(2));
+        if (raw === 1) rect.querySelector('title').textContent = `${toD.stacks[s].name} ${h}:00 = ${num(v1)}`;
+        acc += v;
+      }
+    }
+
+    polylines.forEach((pl, lIdx) => {
+      const pts = [];
+      for (let h = 0; h < 24; h++) {
+        const v0 = fromD.lines[lIdx].v[h], v1 = toD.lines[lIdx].v[h];
+        const v = v0 + (v1 - v0) * e;
+        pts.push(`${(X(h) + bw / 2).toFixed(1)},${YR(v).toFixed(1)}`);
+      }
+      pl.setAttribute('points', pts.join(' '));
+    });
+
+    if (raw < 1) planAnimId = requestAnimationFrame(frame);
+  }
+  planAnimId = requestAnimationFrame(frame);
 }
 
 /* ---------- import ---------- */
