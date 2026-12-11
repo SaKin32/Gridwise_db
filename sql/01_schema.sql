@@ -9,7 +9,6 @@ CREATE DATABASE IF NOT EXISTS gridwise_db
 USE gridwise_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS plan_audit;
 DROP TABLE IF EXISTS hourly_plan;
 DROP TABLE IF EXISTS plan;
 DROP TABLE IF EXISTS directive_hour;
@@ -191,23 +190,6 @@ CREATE TABLE hourly_plan (
   CONSTRAINT ck_hplan_values CHECK (grid_kwh >= 0 AND solar_used_kwh >= 0
                                 AND battery_kwh >= 0 AND energy_after_kwh >= 0),
   CONSTRAINT ck_hplan_idle   CHECK (battery_action <> 'idle' OR battery_kwh = 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ---------------------------------------------------------------------
--- 10. plan_audit : triggers log every UPDATE / DELETE of hourly_plan here
--- ---------------------------------------------------------------------
-CREATE TABLE plan_audit (
-  audit_id     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  plan_id      INT UNSIGNED    NOT NULL,
-  hour_no      TINYINT UNSIGNED NOT NULL,
-  action_type  ENUM('UPDATE','DELETE') NOT NULL,
-  old_grid_kwh DECIMAL(10,2)   NULL,
-  new_grid_kwh DECIMAL(10,2)   NULL,
-  old_action   VARCHAR(10)     NULL,
-  new_action   VARCHAR(10)     NULL,
-  changed_at   TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (audit_id),
-  KEY idx_audit_plan (plan_id, hour_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
