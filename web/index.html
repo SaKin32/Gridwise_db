@@ -26,6 +26,12 @@
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
+  @keyframes gwBarUp{from{transform:scaleY(0);opacity:.25}to{transform:scaleY(1);opacity:1}}
+  @keyframes gwLineDraw{from{stroke-dashoffset:2400}to{stroke-dashoffset:0}}
+  @keyframes gwFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .gw-bar{animation:gwBarUp .55s cubic-bezier(.22,1,.36,1) both}
+  .gw-line{stroke-dasharray:2400;stroke-dashoffset:2400;animation:gwLineDraw .85s cubic-bezier(.22,1,.36,1) .12s forwards}
+  .gw-fade{animation:gwFade .35s ease-out both}
   body{margin:0;background:var(--stage);color:var(--ink);font:14.5px/1.5 "DM Sans","Noto Sans Bengali","Segoe UI",system-ui,sans-serif;transition:background .25s,color .25s}
   body.wide{--rw:236px}
   svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -685,7 +691,7 @@ function hourChart({bands, stacks, lines, leftMax, rightMax, rightLabel, leftLab
     let acc = 0;
     stacks.forEach(st => {
       const v = Number(st.v[h]) || 0;
-      if (v > 0) s += `<rect x="${X(h) + bw * 0.16}" y="${YL(acc + v)}" width="${bw * 0.68}" height="${Math.max(0, YL(acc) - YL(acc + v))}" fill="${st.color}"><title>${st.name} ${h}:00 = ${num(v)}</title></rect>`;
+      if (v > 0) s += `<rect class="gw-bar" style="transform-origin:0 ${m.t + ih}px;animation-delay:${h * 14}ms" x="${X(h) + bw * 0.16}" y="${YL(acc + v)}" width="${bw * 0.68}" height="${Math.max(0, YL(acc) - YL(acc + v))}" fill="${st.color}"><title>${st.name} ${h}:00 = ${num(v)}</title></rect>`;
       acc += v;
     });
     s += `<text x="${X(h) + bw / 2}" y="${H - 8}" text-anchor="middle">${h}</text>`;
@@ -693,7 +699,7 @@ function hourChart({bands, stacks, lines, leftMax, rightMax, rightLabel, leftLab
   lines.forEach(l => {
     const Y = l.right ? YR : YL;
     const pts = l.v.map((v, h) => `${(X(h) + bw / 2).toFixed(1)},${Y(Number(v)).toFixed(1)}`).join(' ');
-    s += `<polyline points="${pts}" fill="none" stroke="${l.color}" stroke-width="2" ${l.dash ? 'stroke-dasharray="5 4"' : ''}${l.step ? '' : ''}/>`;
+    s += `<polyline ${l.dash ? 'class="gw-fade" stroke-dasharray="5 4"' : 'class="gw-line"'} points="${pts}" fill="none" stroke="${l.color}" stroke-width="2"/>`;
   });
   return s + '</svg>';
 }
