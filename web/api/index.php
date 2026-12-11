@@ -130,6 +130,13 @@ try {
             $ok = (int)$r['ok'] === 1;
             json_out(['ok' => $ok, 'message' => $r['msg']], $ok ? 200 : 422);
 
+        case 'generate_smart_plan':
+            if ($method !== 'POST') json_out(['error' => 'POST required'], 405);
+            $b = body_json();
+            $sid = (string)($b['scenario_id'] ?? '');
+            $name = trim((string)($b['plan_name'] ?? '')) ?: ('smart_optimal_' . substr(base_convert((string)time(), 10, 36), -4));
+            generate_smart_plan($pdo, $sid, $name);
+
         case 'delete_scenario':
             if ($method !== 'POST') json_out(['error' => 'POST required'], 405);
             $b = body_json();
@@ -142,9 +149,9 @@ try {
             if ($method !== 'POST') json_out(['error' => 'POST required'], 405);
             $b = body_json();
             $pid = (int)($b['plan_id'] ?? 0);
-            $st = $pdo->prepare("DELETE FROM plan WHERE plan_id = ? AND plan_name LIKE 'baseline\\_no\\_battery\\_%'");
+            $st = $pdo->prepare("DELETE FROM plan WHERE plan_id = ? AND (plan_name LIKE 'baseline\\_no\\_battery\\_%' OR plan_name LIKE 'smart\\_optimal\\_%')");
             $st->execute([$pid]);
-            if ($st->rowCount() === 0) json_out(['error' => 'Only newly generated baseline plans can be deleted'], 403);
+            if ($st->rowCount() === 0) json_out(['error' => 'Only newly generated baseline or smart plans can be deleted'], 403);
             json_out(['ok' => true]);
 
         case 'import_case':
@@ -262,5 +269,147 @@ function import_case(PDO $pdo, array $body): void {
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         json_out(['error' => 'Rejected by database (transaction rolled back)', 'detail' => db_message($e)], 422);
+    }
+}
+
+// ---------------------------------------------------------------------
+// Real-life Auto-Scheduler: builds a cost-saving 24-hour dispatch plan
+// respecting all tariffs, solar, battery limits, and operator directives,
+// then inserts it inside a transaction so DB triggers validate every row.
+// ---------------------------------------------------------------------
+function generate_smart_plan(PDO $pdo, string $sid, string $name): void {
+    $st = $pdo->prepare('SELECT * FROM v_hour_constraints WHERE scenario_id = ? ORDER BY hour_no');
+    $st->execute([$sid]);
+    $rows = $st->fetchAll();
+    if (count($rows) !== 24) {
+        json_out(['ok' => false, 'message' => 'Scenario must have 24 hourly_input rows'], 422);
+    }
+
+    $cap   = (float)$rows[0]['capacity_kwh'];
+    $init  = (float)$rows[0]['initial_energy_kwh'];
+    $maxCh = (float)$rows[0]['max_charge_kwh_per_hour'];
+    $maxDi = (float)$rows[0]['max_discharge_kwh_per_hour'];
+
+    $demand = $effSol = $tariff = $minE = $maxGrid = $noCh = $noDis = [];
+    $action = $batKwh = $solarUsed = $grid = $energy = [];
+
+    for ($h = 0; $h < 24; $h++) {
+        $r = $rows[$h];
+        $demand[$h]    = (float)$r['demand_kwh'];
+        $effSol[$h]    = (float)$r['effective_solar_kwh'];
+        $tariff[$h]    = (float)$r['tariff_bdt_per_kwh'];
+        $minE[$h]      = (float)$r['min_energy_kwh'];
+        $maxGrid[$h]   = $r['max_grid_kwh'] !== null ? (float)$r['max_grid_kwh'] : null;
+        $noCh[$h]      = (int)$r['no_charge'] === 1;
+        $noDis[$h]     = (int)$r['no_discharge'] === 1;
+        $action[$h]    = 'idle';
+        $batKwh[$h]    = 0.0;
+        $solarUsed[$h] = round(min($effSol[$h], $demand[$h]), 2);
+        $grid[$h]      = round($demand[$h] - $solarUsed[$h], 2);
+        $energy[$h]    = $init;
+    }
+
+    $recompute = function() use (&$energy, &$grid, &$solarUsed, $demand, $effSol, &$action, &$batKwh, $init) {
+        $prev = $init;
+        for ($h = 0; $h < 24; $h++) {
+            $ch  = $action[$h] === 'charge' ? $batKwh[$h] : 0.0;
+            $dis = $action[$h] === 'discharge' ? $batKwh[$h] : 0.0;
+            $prev = round($prev + $ch - $dis, 2);
+            $energy[$h] = $prev;
+            $need = round($demand[$h] + $ch - $dis, 2);
+            $solarUsed[$h] = round(min($effSol[$h], max(0.0, $need)), 2);
+            $grid[$h] = round(max(0.0, $need - $solarUsed[$h]), 2);
+        }
+    };
+
+    // Iteratively pair a charge hour (c) and discharge hour (d) to satisfy constraints & reduce cost
+    for ($iter = 0; $iter < 120; $iter++) {
+        $bestScore = 0.01;
+        $bestC = -1;
+        $bestD = -1;
+        $bestAmt = 0.0;
+
+        for ($c = 0; $c < 24; $c++) {
+            if ($noCh[$c] || $action[$c] === 'discharge') continue;
+            $cRoom = $maxCh - ($action[$c] === 'charge' ? $batKwh[$c] : 0.0);
+            if ($cRoom < 0.5) continue;
+
+            for ($d = 0; $d < 24; $d++) {
+                if ($c === $d || $noDis[$d] || $action[$d] === 'charge') continue;
+                $dRoom = min($maxDi - ($action[$d] === 'discharge' ? $batKwh[$d] : 0.0), $grid[$d]);
+                if ($dRoom < 0.5) continue;
+
+                // Energy level bounds between c and d
+                $pathRoom = min($cRoom, $dRoom);
+                if ($c < $d) {
+                    for ($h = $c; $h < $d; $h++) {
+                        $pathRoom = min($pathRoom, $cap - $energy[$h]);
+                    }
+                } else {
+                    for ($h = $d; $h < $c; $h++) {
+                        $pathRoom = min($pathRoom, $energy[$h] - $minE[$h]);
+                    }
+                }
+                if ($pathRoom < 0.5) continue;
+
+                // Respect max_grid_kwh at c if active
+                $spareSolC = max(0.0, $effSol[$c] - $solarUsed[$c]);
+                if ($maxGrid[$c] !== null) {
+                    $gridRoomC = $maxGrid[$c] - $grid[$c] + $spareSolC;
+                    $pathRoom = min($pathRoom, $gridRoomC);
+                    if ($pathRoom < 0.5) continue;
+                }
+
+                // Cost score: free solar at c costs 0, otherwise tariff[c]
+                $amt = round(min($pathRoom, 10.0), 2);
+                $freeUsed = min($amt, $spareSolC);
+                $costC = ($amt - $freeUsed) * $tariff[$c];
+                $saveD = $amt * $tariff[$d];
+                $score = ($saveD - $costC) / $amt;
+
+                // Huge bonus if d currently violates max_grid_kwh or c..d fixes reserve deficit
+                if ($maxGrid[$d] !== null && $grid[$d] > $maxGrid[$d] + 0.01) {
+                    $score += 1000.0;
+                }
+                if ($c < $d) {
+                    for ($h = $c; $h < $d; $h++) {
+                        if ($energy[$h] < $minE[$h] - 0.01) { $score += 1000.0; break; }
+                    }
+                }
+
+                if ($score > $bestScore) {
+                    $bestScore = $score;
+                    $bestC = $c;
+                    $bestD = $d;
+                    $bestAmt = $amt;
+                }
+            }
+        }
+
+        if ($bestC === -1) break;
+        $action[$bestC] = 'charge';
+        $batKwh[$bestC] = round($batKwh[$bestC] + $bestAmt, 2);
+        $action[$bestD] = 'discharge';
+        $batKwh[$bestD] = round($batKwh[$bestD] + $bestAmt, 2);
+        $recompute();
+    }
+
+    try {
+        $pdo->beginTransaction();
+        $pdo->prepare('INSERT INTO plan (scenario_id, plan_name, plan_summary) VALUES (?, ?, ?)')->execute([
+            $sid,
+            $name,
+            'Auto-generated smart schedule: charges with solar/off-peak power and discharges during peak tariff hours.'
+        ]);
+        $planId = (int)$pdo->lastInsertId();
+        $ins = $pdo->prepare('INSERT INTO hourly_plan (plan_id, hour_no, grid_kwh, solar_used_kwh, battery_action, battery_kwh, energy_after_kwh) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        for ($h = 0; $h < 24; $h++) {
+            $ins->execute([$planId, $h, $grid[$h], $solarUsed[$h], $action[$h], $batKwh[$h], $energy[$h]]);
+        }
+        $pdo->commit();
+        json_out(['ok' => true, 'plan_id' => $planId, 'plan_name' => $name], 201);
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        json_out(['ok' => false, 'message' => db_message($e)], 422);
     }
 }
