@@ -20,7 +20,7 @@ BEGIN
     expected  VARCHAR(80),
     actual    VARCHAR(255),
     verdict   VARCHAR(4)
-  );
+  ) ENGINE=MEMORY;
 
   START TRANSACTION;
   INSERT INTO plan (scenario_id, plan_name) VALUES ('SAMPLE-01', '__selftest__');
