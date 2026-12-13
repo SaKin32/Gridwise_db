@@ -2,7 +2,6 @@
 --  File 2: Views
 --  Views keep "rule application + calculation" in one place so queries stay short
 -- =====================================================================
-SET NAMES utf8mb4;
 USE gridwise_db;
 
 -- 1. every active directive hour as its own row (directive + directive_hour + note)

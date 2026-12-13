@@ -3,7 +3,6 @@
 --  Source: BUP CSE Fest 2026 Preliminary - GridWise Public Sample Case Pack
 --  (every reference plan is validated by the triggers while it is inserted)
 -- =====================================================================
-SET NAMES utf8mb4;
 USE gridwise_db;
 START TRANSACTION;
 

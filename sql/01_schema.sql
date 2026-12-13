@@ -3,9 +3,7 @@
 --  Target: XAMPP MySQL / MariaDB (10.4+); also runs on MySQL 8
 --  How to run: phpMyAdmin > Import, or  mysql -u root < 01_schema.sql
 -- =====================================================================
-SET NAMES utf8mb4;
-CREATE DATABASE IF NOT EXISTS gridwise_db
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS gridwise_db;
 USE gridwise_db;
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -29,7 +27,7 @@ CREATE TABLE scenario (
   source       ENUM('public_sample','synthetic','user') NOT NULL DEFAULT 'user',
   created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (scenario_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
 -- 2. battery_config : 1:1 relationship with scenario
@@ -51,7 +49,7 @@ CREATE TABLE battery_config (
                                      AND initial_energy_kwh <= capacity_kwh),
   CONSTRAINT ck_battery_rates     CHECK (max_charge_kwh_per_hour > 0
                                      AND max_discharge_kwh_per_hour > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
 -- 3. hourly_input : 24 hourly rows of demand / solar / tariff per scenario
@@ -68,10 +66,10 @@ CREATE TABLE hourly_input (
     REFERENCES scenario (scenario_id) ON DELETE CASCADE,
   CONSTRAINT ck_input_hour   CHECK (hour_no BETWEEN 0 AND 23),
   CONSTRAINT ck_input_values CHECK (demand_kwh >= 0 AND solar_kwh >= 0 AND tariff_bdt_per_kwh >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 4. operator_note : 1-3 natural-language notes per scenario (utf8mb4)
+-- 4. operator_note : 1-3 natural-language notes per scenario
 -- ---------------------------------------------------------------------
 CREATE TABLE operator_note (
   note_id      INT UNSIGNED     NOT NULL AUTO_INCREMENT,
@@ -85,7 +83,7 @@ CREATE TABLE operator_note (
     REFERENCES scenario (scenario_id) ON DELETE CASCADE,
   CONSTRAINT ck_note_index CHECK (note_index BETWEEN 0 AND 2),
   CONSTRAINT ck_note_text  CHECK (CHAR_LENGTH(TRIM(note_text)) > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
 -- 5. directive_type : lookup table (a separate table instead of an ENUM = better normalization)
@@ -95,7 +93,7 @@ CREATE TABLE directive_type (
   description  VARCHAR(200) NOT NULL,
   param_name   VARCHAR(30)  NULL,
   PRIMARY KEY (type_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 INSERT INTO directive_type (type_code, description, param_name) VALUES
  ('solar_reduction',        'Usable solar is reduced in the listed hours (factor = fraction that remains)', 'factor'),
@@ -139,7 +137,7 @@ CREATE TABLE directive (
   CONSTRAINT ck_directive_gridcap CHECK (
         (type_code = 'max_grid_window' AND max_grid_kwh IS NOT NULL AND max_grid_kwh >= 0)
      OR (type_code <> 'max_grid_window' AND max_grid_kwh IS NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
 -- 7. directive_hour : the JSON "hours":[..] array split into separate rows (1NF)
@@ -152,7 +150,7 @@ CREATE TABLE directive_hour (
   CONSTRAINT fk_dirhour_directive FOREIGN KEY (directive_id)
     REFERENCES directive (directive_id) ON DELETE CASCADE,
   CONSTRAINT ck_dirhour_hour CHECK (hour_no BETWEEN 0 AND 23)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
 -- 8. plan : a scenario can have several plans (reference, baseline, your own ...)
@@ -167,7 +165,7 @@ CREATE TABLE plan (
   UNIQUE KEY uq_plan_name (scenario_id, plan_name),
   CONSTRAINT fk_plan_scenario FOREIGN KEY (scenario_id)
     REFERENCES scenario (scenario_id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
 -- 9. hourly_plan : the 24 rows of a plan
@@ -190,7 +188,7 @@ CREATE TABLE hourly_plan (
   CONSTRAINT ck_hplan_values CHECK (grid_kwh >= 0 AND solar_used_kwh >= 0
                                 AND battery_kwh >= 0 AND energy_after_kwh >= 0),
   CONSTRAINT ck_hplan_idle   CHECK (battery_action <> 'idle' OR battery_kwh = 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
 -- Extra index (06_queries.sql has a before/after EXPLAIN demo)

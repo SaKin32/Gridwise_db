@@ -2,7 +2,6 @@
 --  File 3: Stored procedures, functions and triggers
 --  (run via phpMyAdmin Import, or  mysql -u root < 03_routines_triggers.sql)
 -- =====================================================================
-SET NAMES utf8mb4;
 USE gridwise_db;
 
 DROP TRIGGER   IF EXISTS trg_hplan_bi;

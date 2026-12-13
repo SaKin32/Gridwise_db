@@ -2,7 +2,6 @@
 --  File 7: Simple Self-Test (3 demo cases to prove triggers work)
 --  Usage:  CALL sp_selftest();   (ends with ROLLBACK, so data is unchanged)
 -- =====================================================================
-SET NAMES utf8mb4;
 USE gridwise_db;
 
 DROP PROCEDURE IF EXISTS sp_selftest;

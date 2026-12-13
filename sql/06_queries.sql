@@ -2,7 +2,6 @@
 --  File 6: Core Demo Queries (9 clean queries for viva & evaluation)
 --  Run each query separately in phpMyAdmin or MySQL CLI
 -- =====================================================================
-SET NAMES utf8mb4;
 USE gridwise_db;
 
 -- Q01 | VIEW + ORDER BY | summary of all scenarios (30 total)
