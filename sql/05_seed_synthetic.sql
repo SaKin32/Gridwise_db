@@ -1265,47 +1265,6 @@ INSERT INTO hourly_plan (plan_id, hour_no, grid_kwh, solar_used_kwh, battery_act
   (120, 22, 105, 0, 'idle', 0, 70),
   (120, 23, 150, 0, 'charge', 70, 140);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 COMMIT;
 
 -- baseline plans (created through the stored procedure)
